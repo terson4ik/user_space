@@ -1,12 +1,13 @@
 #include <stdlib.h>
 #include <string.h>
+#include "vector.h"
 
 struct vector_tag {
     char *buf;
     size_t cur_len, max_len;
 };
 
-static int safely_
+static int safely_malloc(vector *v, size_t new_s);
 
 vector *vector_new(size_t init_size)
 {
@@ -21,7 +22,7 @@ vector *vector_new(size_t init_size)
     }
 
     new->cur_len = 0;
-    new->max_len = init_size;
+    new->max_len = (init_size < 2) ? 2 : init_size;
 
     new->buf[0] = '\0';
     return new;
@@ -35,15 +36,38 @@ void vector_dispose(vector *v)
 
 int vector_add_c(vector *v, int c)
 {
-    
+    if (v->cur_len+1 >= v->max_len)
+        if (!safely_malloc(v, v->max_len * 2))
+            return 0;
+
+    v->buf[v->cur_len] = c;
+    v->cur_len++;
+    v->buf[v->cur_len] = '\0';
+    return 1;
 }
 
-int vector_add_str(vector *v, const char *v)
+int vector_add_str(vector *v, const char *str)
 {
-
+    size_t size = strlen(str);
+    if (v->cur_len+size >= v->max_len)
+        if (!safely_malloc(v, v->cur_len+size))
+            return 0;
+    strcat(v->buf, str);
+    return 1;
 }
 
 const char *vector_see_arr(vector *v)
 {
     return (const char*) v->buf;
+}
+
+static int safely_malloc(vector *v, size_t new_s)
+{
+    char *n = realloc(v->buf, new_s);
+    if (!n)
+        return 0;
+
+    v->max_len = new_s;
+    v->buf = n; /* automatically free() by realloc() */
+    return 1;
 }
