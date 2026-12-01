@@ -30,7 +30,6 @@ static int parse_flg(char **args, flags *flg, char *type)
     flg->is_rec = 0;
     flg->is_custom_type = 0;
 
-
     return 1;
 }
 
