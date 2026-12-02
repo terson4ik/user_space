@@ -1,6 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <sys/types.h>
+#include <dirent.h>
+#include <string.h>
+
 #include "vector.h"
 
 typedef struct {
@@ -10,7 +14,7 @@ typedef struct {
 } flags;
 
 static int parse_flg(char **args, flags *flg, char *type);
-static int parse_dir(const flags *flg, const char *type);
+static int parse_dir(const char *path, const flags *flg, const char *type);
 
 int main(int argc, char **argv)
 {
@@ -18,7 +22,7 @@ int main(int argc, char **argv)
     char *spec_type;
     parse_flg(argv, flg, spec_type);
 
-    parse_dir();
+    parse_dir(".", flg, spec_type);
 
     free(flg);
     return 0;
@@ -33,13 +37,18 @@ static int parse_flg(char **args, flags *flg, char *type)
     return 1;
 }
 
-static int parse_dir(const flags *flg, const char *type)
+static int parse_dir(const char *path, const flags *flg, const char *type);
 {
+    DIR *dir;
+    struct dirent *dent;
+
     vector *v = vector_new(255); /* most commonly size */
     if (!v) {
         perror("malloc");
         return 0;
     }
+    dir = opendir(path);
+    if (!dir
 
     vector_dispose(v);
 }
