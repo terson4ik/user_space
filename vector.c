@@ -36,7 +36,8 @@ void vector_dispose(vector *v)
 
 void vector_reset(vector *v)
 {
-    new->buf[0] = '\0';
+    v->buf[0]  = '\0';
+    v->cur_len = 0;
 }
 
 int vector_add_c(vector *v, int c)
@@ -57,6 +58,7 @@ int vector_add_str(vector *v, const char *str)
     if (v->cur_len+size >= v->max_len)
         if (!safely_malloc(v, v->cur_len+size))
             return 0;
+
     strcpy(v->buf+v->cur_len, str);
     v->cur_len += size;
     return 1;

@@ -22,6 +22,10 @@ static int parse_flg(char **args, flags *flg, char *type);
 static int parse_dir(const char *path, const flags *flg,
                      int (*is_target_file)(const char *fname));
 
+static int all_files(const char *name);
+static int not_binares_files(const char *name);
+static int c_files(const char *name);
+
 static int print_file(const char *name);
 static int fd_copy(int dest, int src);
 
@@ -29,10 +33,10 @@ static int fd_copy(int dest, int src);
 int main(int argc, char **argv)
 {
     flags *flg = malloc(sizeof(*flg));
-    char *spec_type;
+    char *spec_type = NULL;
     parse_flg(argv, flg, spec_type); /* by default check all, next iteration will extended */
 
-    parse_dir(".", flg, spec_type);
+    parse_dir("./", flg, all_files);
 
     free(flg);
     return 0;
@@ -51,7 +55,7 @@ static int parse_flg(char **args, flags *flg, char *type)
 #define BUILD_FULL_PATH(vec, pt, dnt) do { \
         vector_add_str(vec, pt); \
         vector_add_str(vec, dnt->d_name); \
-while(0)
+} while(0)
 
 static int parse_dir(const char *path, const flags *flg,
                      int (*is_target_file)(const char *fname))
@@ -60,7 +64,7 @@ static int parse_dir(const char *path, const flags *flg,
     struct dirent *dent;
 
     vector *full_path = vector_new(255); /* most commonly size */
-    if (!v) {
+    if (!full_path) {
         perror("malloc");
         return 0;
     }
@@ -75,6 +79,7 @@ static int parse_dir(const char *path, const flags *flg,
         if (strcmp(dent->d_name, ".") == 0 || strcmp(dent->d_name, "..") == 0)
             continue;
 
+        vector_reset(full_path);
         BUILD_FULL_PATH(full_path, path, dent);
 
         if (dent->d_type == DT_DIR) {
@@ -87,7 +92,6 @@ static int parse_dir(const char *path, const flags *flg,
         if (is_target_file(dent->d_name))
             print_file(vector_see_arr(full_path));
 
-        vector_reset(full_path);
     }
 
     closedir(dir);
@@ -96,7 +100,7 @@ static int parse_dir(const char *path, const flags *flg,
 }
 
 #define PRINT_BORDER(fd) write(fd, border, sizeof(border))
-#define WRITE_STR(fd, str) write(fd, border, sizeof(border))
+#define WRITE_STR(fd, str) write(fd, str, strlen(str))
 
 static int print_file(const char *name)
 {
@@ -130,4 +134,24 @@ static int fd_copy(int dest, int src)
         return 0;
     }
     return 1;
+}
+
+static int all_files(const char *name)
+{
+    return (*name) ? 1 : 0; /* name "" is incorrect */
+}
+
+static int c_files(const char *name)
+{
+    size_t len = strlen(name);
+    if (len < 3) /* minimum one char to non suffix part */
+        return 0;
+
+    return ((name[len-1] == 'c' || name[len-1] == 'h') 
+            && name[len-2] == '.') ? 1 : 0;
+}
+
+static int not_binares_files(const char *name)
+{
+    return (strstr(name, ".")) ? 1 : 0; /* if file has the dot, then it's probably non binaries */
 }
