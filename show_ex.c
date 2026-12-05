@@ -14,15 +14,20 @@ static const char border[] = "\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 typedef struct {
     unsigned char is_c_type      : 1;
+    unsigned char is_non_b_type  : 1;
     unsigned char is_rec         : 1;
     unsigned char is_custom_type : 1;
 } flags;
 
-static int parse_flg(char **args, flags *flg, char *type);
+static int parse_flg(char **args, flags *flg,
+                     int (**target_file_func)(const char *fname));
+
 static int parse_dir(const char *path, const flags *flg,
                      int (*is_target_file)(const char *fname));
 
 static int all_files(const char *name);
+
+/* there is checks only a suffix */
 static int not_binares_files(const char *name);
 static int c_files(const char *name);
 
@@ -30,24 +35,87 @@ static int print_file(const char *name);
 static int fd_copy(int dest, int src);
 
 
+static const char help_msg[] = "unknown option(s); `show_ex` provide next options(keys):\n"
+                               "\t-a -- process all files (use by default)\n"
+                               "\t-c -- process all C_type files\n"
+                               "\t-t -- process all text files (hex analyze not provided)\n"
+                               "\t-r -- recursive walk\n"
+                               "\t-d=dir1,dir2... -- specify target directories (not implemented yet)\n"
+                               "\n";
+#define GET_HELP() write(STDERR_FILENO, help_msg, sizeof(help_msg))
+
 int main(int argc, char **argv)
 {
-    flags *flg = malloc(sizeof(*flg));
-    char *spec_type = NULL;
-    parse_flg(argv, flg, spec_type); /* by default check all, next iteration will extended */
+    flags flg; /* store in the stack */
+    int (*target_type_func)(const char *);
 
-    parse_dir("./", flg, all_files);
+    if (!parse_flg(argv, &flg, &target_type_func))
+        return 1;
 
-    free(flg);
+    parse_dir("./", &flg, target_type_func);
+
     return 0;
 }
 
-static int parse_flg(char **args, flags *flg, char *type)
+static int parse_flg(char **args, flags *flg,
+                     int (**target_file_func)(const char *fname))
 {
-    flg->is_c_type = 0;
-    flg->is_rec = 0;
+    flg->is_c_type      = 0;
+    flg->is_non_b_type  = 0;
+    flg->is_rec         = 0;
     flg->is_custom_type = 0;
+    *target_file_func   = NULL;
 
+    /* skip './prog' */
+    while (*(++args)) {
+        const char *key = *args;
+        if (*key != '-' || !*(++key)) {
+            GET_HELP();
+            return 0;
+        }
+
+        for(; *key; key++) {
+            switch(*key) {
+                case 'a':
+                case 'A':
+                    if (*target_file_func) {
+                        const char err[] = "too many target files :( exit\n";
+                        write(STDERR_FILENO, err, sizeof(err));
+                        return 0;
+                    }
+                    *target_file_func = all_files;
+                    break;
+                case 'c':
+                case 'C':
+                    if (*target_file_func) {
+                        const char err[] = "too many target files :( exit\n";
+                        write(STDERR_FILENO, err, sizeof(err));
+                        return 0;
+                    }
+                    *target_file_func = c_files;
+
+                    break;
+                case 't':
+                case 'T':
+                    if (*target_file_func) {
+                        const char err[] = "too many target files :( exit\n";
+                        write(STDERR_FILENO, err, sizeof(err));
+                        return 0;
+                    }
+                    *target_file_func = not_binares_files;
+                    break;
+                case 'r':
+                case 'R':
+                    flg->is_rec = 1;
+                    break;
+                default :
+                    GET_HELP();
+                    return 0;
+            }
+        }
+    }
+
+    *target_file_func = (!*target_file_func) ? all_files : *target_file_func;
     return 1;
 }
 
@@ -106,7 +174,6 @@ static int print_file(const char *name)
 {
     int fd;
 
-    PRINT_BORDER(STDOUT_FILENO);
     WRITE_STR(STDOUT_FILENO, name);
     PRINT_BORDER(STDOUT_FILENO);
 
@@ -118,6 +185,8 @@ static int print_file(const char *name)
     
     fd_copy(STDOUT_FILENO, fd);
     close(fd);
+
+    PRINT_BORDER(STDOUT_FILENO);
     return 1;
 }
 
