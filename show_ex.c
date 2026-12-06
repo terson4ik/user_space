@@ -21,8 +21,9 @@ typedef struct {
 
 static int parse_flg(char **args, flags *flg,
                      int (**target_file_func)(const char *fname));
-static int help_set_targ_file_ptr(int (*is_target_file)(const char *fname),
-                                  int (**target_file_ptr)(const char *fname));
+
+static int help_set_targ_file_ptr(int (*target_find_func)(const char *fname),
+                                  int (**target_find_ptr)(const char *fname));
 
 static int parse_dir(const char *path, const flags *flg,
                      int (*is_target_file)(const char *fname));
@@ -37,12 +38,18 @@ static int print_file(const char *name);
 static int fd_copy(int dest, int src);
 
 
+static const char err_format_flags_msg[] = "too many target formats (use -f=targets,...)\nexit\n";
+static const char not_implement_msg[] = "not implemented yet...\nexiting...\n";
+#define PRINT_NOT_IMPLEMENTED() write(STDERR_FILENO, not_implement_msg, sizeof(not_implement_msg));
+
+
 static const char help_msg[] = "unknown option(s); `show_ex` provide next options(keys):\n"
                                "\t-a -- process all files (use by default)\n"
                                "\t-c -- process all C_type files\n"
                                "\t-t -- process all text files (hex analyze not provided)\n"
                                "\t-r -- recursive walk\n"
-                               "\t-d=dir1,dir2... -- specify target directories (not implemented yet)\n"
+                               "\t-d=dir1,dir2... -- specify target directories\n"
+                               "\t-f=file1,file2... -- specify target files\n"
                                "\n";
 #define GET_HELP() write(STDERR_FILENO, help_msg, sizeof(help_msg))
 
@@ -58,8 +65,6 @@ int main(int argc, char **argv)
 
     return 0;
 }
-
-static const char err[] = "too many target files :( exit\n";
 
 static int parse_flg(char **args, flags *flg,
                      int (**target_file_func)(const char *fname))
@@ -82,6 +87,8 @@ static int parse_flg(char **args, flags *flg,
             switch(*key) {
                 case 'a':
                 case 'A':
+                    if (!help_set_targ_file_ptr(all_files, target_file_func))
+                        return 0;
                     break;
                 case 'c':
                 case 'C':
@@ -96,6 +103,16 @@ static int parse_flg(char **args, flags *flg,
                 case 'r':
                 case 'R':
                     flg->is_rec = 1;
+                    break;
+                case 'd':
+                case 'D':
+                    PRINT_NOT_IMPLEMENTED();
+                    return 0;
+                    break;
+                case 'f':
+                case 'F':
+                    PRINT_NOT_IMPLEMENTED();
+                    return 0;
                     break;
                 default :
                     GET_HELP();
@@ -214,14 +231,14 @@ static int not_binares_files(const char *name)
     return (strstr(name, ".")) ? 1 : 0; /* if file has the dot, then it's probably non binaries */
 }
 
-static int help_set_targ_file_ptr(int (*is_target_file)(const char *fname),
-                                  int (**target_file_ptr)(const char *fname))
+static int help_set_targ_file_ptr(int (*target_find_func)(const char *fname),
+                                  int (**target_find_ptr)(const char *fname))
 {
-    if (*target_file_ptr) {
-        write(STDERR_FILENO, err, sizeof(err));
+    if (*target_find_ptr) {
+        write(STDERR_FILENO, err_format_flags_msg, sizeof(err_format_flags_msg));
         return 0;
     } else {
-        *target_file_ptr = is_target_file;
+        *target_find_ptr = target_find_func;
         return 1;
     }
 }
