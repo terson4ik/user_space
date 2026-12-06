@@ -21,6 +21,8 @@ typedef struct {
 
 static int parse_flg(char **args, flags *flg,
                      int (**target_file_func)(const char *fname));
+static int help_set_targ_file_ptr(int (*is_target_file)(const char *fname),
+                                  int (**target_file_ptr)(const char *fname));
 
 static int parse_dir(const char *path, const flags *flg,
                      int (*is_target_file)(const char *fname));
@@ -57,6 +59,8 @@ int main(int argc, char **argv)
     return 0;
 }
 
+static const char err[] = "too many target files :( exit\n";
+
 static int parse_flg(char **args, flags *flg,
                      int (**target_file_func)(const char *fname))
 {
@@ -78,31 +82,16 @@ static int parse_flg(char **args, flags *flg,
             switch(*key) {
                 case 'a':
                 case 'A':
-                    if (*target_file_func) {
-                        const char err[] = "too many target files :( exit\n";
-                        write(STDERR_FILENO, err, sizeof(err));
-                        return 0;
-                    }
-                    *target_file_func = all_files;
                     break;
                 case 'c':
                 case 'C':
-                    if (*target_file_func) {
-                        const char err[] = "too many target files :( exit\n";
-                        write(STDERR_FILENO, err, sizeof(err));
+                    if (!help_set_targ_file_ptr(c_files, target_file_func))
                         return 0;
-                    }
-                    *target_file_func = c_files;
-
                     break;
                 case 't':
                 case 'T':
-                    if (*target_file_func) {
-                        const char err[] = "too many target files :( exit\n";
-                        write(STDERR_FILENO, err, sizeof(err));
+                    if (!help_set_targ_file_ptr(not_binares_files, target_file_func))
                         return 0;
-                    }
-                    *target_file_func = not_binares_files;
                     break;
                 case 'r':
                 case 'R':
@@ -223,4 +212,16 @@ static int c_files(const char *name)
 static int not_binares_files(const char *name)
 {
     return (strstr(name, ".")) ? 1 : 0; /* if file has the dot, then it's probably non binaries */
+}
+
+static int help_set_targ_file_ptr(int (*is_target_file)(const char *fname),
+                                  int (**target_file_ptr)(const char *fname))
+{
+    if (*target_file_ptr) {
+        write(STDERR_FILENO, err, sizeof(err));
+        return 0;
+    } else {
+        *target_file_ptr = is_target_file;
+        return 1;
+    }
 }
