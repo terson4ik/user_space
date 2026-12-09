@@ -13,8 +13,8 @@ struct flags_tag {
     char *ignore_files;
     char *ignore_suffix;
 
-    unsigned char is_text_type : 1;
-    unsigned char is_rec       : 1;
+    unsigned char is_bin_type : 1;
+    unsigned char is_recurion : 1;
 };
 
 int parse_flg(char **args, flags *flg,
