@@ -1,20 +1,21 @@
-/* flags, parser argv, main engine 
- * in *.c file storage the ptrs to functions */
+/* flags, parser argv, main engine, printing in stdOUT or stdERR */
 
 #ifndef SHOW_FILES_H_SENTRY
 #define SHOW_FILES_H_SENTRY
 
-typedef struct {
+/* allocation in stack, it has too small size */
+struct flags_tag {
     char *targ_dirs;
     char *targ_files;
     char *targ_suffix;
-    unsigned char is_c_type      : 1;
-    unsigned char is_python_type : 1;
-    unsigned char is_java_type   : 1;
-    unsigned char is_non_b_type  : 1;
-    unsigned char is_rec         : 1;
-    unsigned char is_custom_type : 1;
-} flags;
+
+    char *ignore_dirs;
+    char *ignore_files;
+    char *ignore_suffix;
+
+    unsigned char is_text_type : 1;
+    unsigned char is_rec       : 1;
+};
 
 int parse_flg(char **args, flags *flg,
                      int (**target_file_func)(const char *fname));

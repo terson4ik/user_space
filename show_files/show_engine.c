@@ -16,7 +16,6 @@ static int all_files(const char *name);
 
 /* there is checks only a suffix */
 static int not_binares_files(const char *name);
-static int c_files(const char *name);
 
 #define WRITE_STR(fd, str) write(fd, str, strlen(str))
 static int print_file(const char *name);
@@ -28,27 +27,39 @@ static const char err_format_flags_msg[] = "too many target formats (use -f=targ
 static const char not_implement_msg[] = "not implemented yet...\nexiting...\n";
 #define PRINT_NOT_IMPLEMENTED() write(STDERR_FILENO, not_implement_msg, sizeof(not_implement_msg)-1);
 
+/* by default I choose 80 chars of '~' */
 static const char border[] = "\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n";
 #define PRINT_BORDER(fd) write(fd, border, sizeof(border)-1)
 
-const char help_msg[] = "unknown option(s); `show_ex` provide next options(keys):\n"
-                               "\t-a -- process all files (use by default)\n"
-                               "\t-c -- process all C_type files\n"
-                               "\t-p -- process all python_type files\n"
-                               "\t-j -- process all java files\n"
-                               "\t-t -- process all text files (hex analyze not provided)\n"
-                               "\t-r -- recursive walk\n"
-                               "\t-d=dir1,dir2...   -- specify target directories\n"
-                               "\t-f=file1,file2... -- specify target files\n"
-                               "\t-s=c,py... -- specify own file suffix (only letters)\n"
-                               "\n";
+const char help_msg[] = "unknown option(s) or incorrect use:\n"
+    "general flags -a-t NOT compatibility with -d-f-s-D-F-S\n\n"
+    "`show_ex` provide next options(keys):\n"
+    "\t-a -- process all the files (use by default)\n"
+    "\t-t -- process only text files (hex analyze not provided)\n"
+    "\t-r -- recursive walk\n\n"
+    "\t-d=dir1,dir2...   -- specify target directories\n"
+    "\t-f=file1,file2... -- specify target files\n"
+    "\t-s=c,py...        -- specify target suffixes (without dots!)\n\n"
+    "\t-D=.git,security,...    -- ignoring selected directories\n"
+    "\t-F=prog.bin,game.exe... -- ignoring selected files\n"
+    "\t-S=jpg,png...           -- ignoring selected suffixes (without dots!)\n"
+"\n";
 /* GET_HELP() in the header file with extern help_msg*/
 
-static const char c_suffix[]      = "c";
-static const char python_suffix[] = "py";
-static const char java_suffix[]   = "java";
-
 /* IMPLEMENTATION */
+flags *flags_create(void)
+{
+    flags *new = malloc(sizeof(*new));
+    return new;
+}
+void flags_dispose(flags *flg)
+{
+    if (flg->targ_suffix)
+        free(flg->targ_suffix);
+
+    free(flg);
+}
+
 int parse_flg(char **args, flags *flg,
                      int (**target_file_func)(const char *fname))
 {
@@ -56,12 +67,12 @@ int parse_flg(char **args, flags *flg,
     flg->targ_files     = NULL;
     flg->targ_suffix    = NULL;
 
-    flg->is_python_type = 0;
-    flg->is_java_type   = 0;
-    flg->is_c_type      = 0;
-    flg->is_non_b_type  = 0;
+    flg->ignore_dirs    = NULL;
+    flg->ignore_files   = NULL;
+    flg->ignore_suffix  = NULL;
+
+    flg->is_text_type   = 0;
     flg->is_rec         = 0;
-    flg->is_custom_type = 0;
 
     *target_file_func   = NULL;
 
@@ -79,20 +90,6 @@ int parse_flg(char **args, flags *flg,
                 case 'A':
                     if (!help_set_targ_file_ptr(all_files, target_file_func))
                         return 0;
-                    break;
-                case 'c':
-                case 'C':
-                    PRINT_NOT_IMPLEMENTED();
-                    if (!help_set_targ_file_ptr(c_files, target_file_func))
-                        return 0;
-                    break;
-                case 'p':
-                case 'P':
-                    PRINT_NOT_IMPLEMENTED();
-                    break;
-                case 'J':
-                case 'j':
-                    PRINT_NOT_IMPLEMENTED();
                     break;
                 case 't':
                 case 'T':
@@ -159,6 +156,7 @@ int parse_dir(const char *path, const flags *flg,
         BUILD_FULL_PATH(full_path, path, dent);
 
         if (dent->d_type == DT_DIR) {
+            if (flg->ignore_dirs && syntax err)
             if (flg->is_rec) {
                 vector_add_c(full_path, '/');
                 parse_dir(vector_see_arr(full_path), flg, is_target_file);
@@ -215,16 +213,6 @@ static int fd_copy(int dest, int src)
 static int all_files(const char *name)
 {
     return (*name) ? 1 : 0; /* name "" is incorrect */
-}
-
-static int c_files(const char *name)
-{
-    size_t len = strlen(name);
-    if (len < 3) /* minimum one char to non suffix part */
-        return 0;
-
-    return ((name[len-1] == 'c' || name[len-1] == 'h') 
-            && name[len-2] == '.') ? 1 : 0;
 }
 
 static int not_binares_files(const char *name)
