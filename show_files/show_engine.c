@@ -31,12 +31,14 @@ static const char border[] = "\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 #define PRINT_BORDER(fd) write(fd, border, sizeof(border)-1)
 #define WRITE_STR(fd, str) write(fd, str, strlen(str))
+
 static void flags_zero_init(flags *flg);
 static int is_text_file(const char *name);
+static int check_word_by_filter(const char *filter_str, const char *word);
+static int check_suffix_by_filter(const char *filter_str, const char *word);
+
 static int print_file(const char *name);
 static int fd_copy(int dest, int src);
-
-static int non_text_chr(int c);
 
 /* past here `ifNdef` if need */
 #ifdef NEW_FEATURE
@@ -173,7 +175,17 @@ static int fd_copy(int dest, int src)
     return 1;
 }
 
-static int is_text_file(const char *name);
+static int check_word_by_filter(const char *filter_str, const char *word);
+{
+    return ;
+}
+
+static int check_suffix_by_filter(const char *filter_str, const char *word);
+{
+    return ;
+}
+
+static int is_text_file(const char *name)
 {
     char buf[FIRST_CHAPT_FILE];
     int i, count, text, fd;
@@ -194,11 +206,12 @@ static int is_text_file(const char *name);
 
     text = 1;
     for (i = 0; i < count; i++) {
-        if (non_text_chr(buf[i])) {
+        if (!buf[i]) {
             text = 0;
             break;
         }
     }
+
     return text;
 }
 
@@ -215,12 +228,3 @@ static void flags_zero_init(flags *flg)
     flg->is_bin_type    = 0;
     flg->is_recursion   = 0;
 }
-
-static int non_text_chr(int c)
-{
-    return (c < ' ' && 
-            c != '\n' && 
-            c != '\t' && 
-            c != '\v' &&
-            c != '\r' && 
-            c != '\f') || c > '~';
