@@ -10,7 +10,7 @@
 
 #define BUF_SIZE 4096
 #define FIRST_CHAPT_FILE 1024
-#define MAX_PATH 255 /* if need then vector will extended */
+#define MAX_PATH 255 /* vector will extended */
 
 const char help_msg[] = "unknown option(s):\n"
     "`show_ex` provide next options(keys):\n"
@@ -27,7 +27,7 @@ const char help_msg[] = "unknown option(s):\n"
 /* GET_HELP() in the header file with extern help_msg */
 
 /* by default I choose 80 chars of '~' */
-static const char border[] = "\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n";
+static const char border[] = "\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n";
 
 #define PRINT_BORDER(fd) write(fd, border, sizeof(border)-1)
 #define WRITE_STR(fd, str) write(fd, str, strlen(str))
@@ -36,39 +36,41 @@ static void flags_zero_init(flags *flg);
 static int is_text_file(const char *name);
 static int check_word_by_filter(const char *filter_str, const char *word);
 static int check_suffix_by_filter(const char *filter_str, const char *word);
+static int valid_flag_list(const char *str);
+static int key_is_list(const char *str);
 
 static int print_file(const char *name);
 static int fd_copy(int dest, int src);
 
-/* past here `ifNdef` if need */
+/* pasts here `ifNdef` if need */
 #ifdef NEW_FEATURE
 static const char not_implement_msg[] = "not implemented yet...\nexiting...\n";
 #  define PRINT_NOT_IMPLEMENTED() write(STDERR_FILENO, not_implement_msg, sizeof(not_implement_msg)-1);
 #endif
 
-int parse_flg(char **args, flags *flg,
-                     int (**target_file_func)(const char *fname))
+int parse_flg(char **args, flags *flg)
 {
     flags_zero_init(flg);
 
     /* skip './prog' */
     while (*(++args)) {
-        const char *key = *args;
-        if (*key != '-' || !*(++key)) {
-            GET_HELP();
+        char *key = *args; /* of course, it not changes */
+        if (*key != '-' || !*(++key))
             return 0;
-        }
 
         for(; *key; key++) {
             char is_list_option = 0;
+            if (key_is_list(key) && !valid_flag_list(key))
+                return 0;
+
             switch(*key) {
-                case 't': /* look down */
+                case 't': /* only text */
                 case 'T': flg->is_bin_type = 0; break;
 
-                case 'a': /* look down */
+                case 'a': /* it also reads bin */
                 case 'A': flg->is_bin_type = 1; break;
 
-                case 'r': /* look down */
+                case 'r': /* recursion */
                 case 'R': flg->is_recursion = 1; break;
 
         /* key[0]='a', key[1]='=', key[2]=start */
@@ -80,7 +82,10 @@ int parse_flg(char **args, flags *flg,
                 case 'F': flg->ignore_files  = key+2; is_list_option = 1; break;
                 case 'S': flg->ignore_suffix = key+2; is_list_option = 1; break;
 
-                default : GET_HELP(); return 0;
+                case 'H': /* help */
+                case 'h': return 0;
+
+                default : return 0;
             }
 
             if (is_list_option)
@@ -95,8 +100,7 @@ int parse_flg(char **args, flags *flg,
         vector_add_str(vec, pt); \
         vector_add_str(vec, dnt->d_name); \
 } while(0)
-int parse_dir(const char *path, const flags *flg,
-                     int (*is_target_file)(const char *fname))
+int parse_dir(const char *path, const flags *flg)
 {
     struct dirent *dent;
     DIR *dir;
@@ -110,6 +114,7 @@ int parse_dir(const char *path, const flags *flg,
     dir = opendir(path);
     if (!dir) {
         perror(path);
+        vector_dispose(full_path);
         return 0;
     }
 
@@ -121,17 +126,31 @@ int parse_dir(const char *path, const flags *flg,
         BUILD_FULL_PATH(full_path, path, dent);
 
         if (dent->d_type == DT_DIR) {
-            if (flg->ignore_dirs && syntax err)
-            if (flg->is_rec) {
+            if (flg->is_recursion) {
+                if (flg->ignore_dirs && check_word_by_filter(flg->ignore_dirs, dent->d_name))
+                    continue;
+                if (flg->targ_dirs && !check_word_by_filter(flg->targ_dirs, dent->d_name))
+                    continue;
                 vector_add_c(full_path, '/');
-                parse_dir(vector_see_arr(full_path), flg, is_target_file);
+                parse_dir(vector_see_arr(full_path), flg);
             }
             continue;
         }
 
-        if (is_target_file(dent->d_name))
-            print_file(vector_see_arr(full_path));
+        if (!flg->is_bin_type)
+            if (!is_text_file(vector_see_arr(full_path)))
+                continue;
 
+        if (flg->ignore_files && check_word_by_filter(flg->ignore_files, dent->d_name))
+            continue;
+        if (flg->ignore_suffix && check_suffix_by_filter(flg->ignore_suffix, dent->d_name))
+            continue;
+        if (flg->targ_files && !check_word_by_filter(flg->targ_files, dent->d_name))
+            continue;
+        if (flg->targ_suffix && !check_suffix_by_filter(flg->targ_suffix, dent->d_name))
+            continue;
+
+        print_file(vector_see_arr(full_path));
     }
 
     closedir(dir);
@@ -175,14 +194,40 @@ static int fd_copy(int dest, int src)
     return 1;
 }
 
-static int check_word_by_filter(const char *filter_str, const char *word);
+static int check_word_by_filter(const char *filter_str, const char *word)
 {
-    return ;
+    if (!word || !filter_str)
+        return 0;
+
+    while (*filter_str) {
+        const char *word_runner = word;
+        for  (; 1; filter_str++, word_runner++) {
+            if ((*filter_str == ',' || *filter_str == '\0') && *word_runner == '\0')
+                return 1;
+            if (*word_runner != *filter_str)
+                break;
+        }
+
+        for (; *filter_str != ',' && *filter_str != '\0'; filter_str++)
+        {}
+        filter_str = (*filter_str == ',') ? filter_str+1 : filter_str;
+    }
+    return 0;
 }
 
-static int check_suffix_by_filter(const char *filter_str, const char *word);
+static int check_suffix_by_filter(const char *filter_str, const char *word)
 {
-    return ;
+    const char *suffix = NULL;
+    const char *runner;
+    if (!word || !filter_str)
+        return 0;
+
+    runner = (*word == '.') ? word+1 : word;
+    for (; *runner; runner++)
+        if (*runner == '.')
+            suffix = runner + 1; /* without the dot */
+
+    return (!suffix) ? 0 : check_word_by_filter(filter_str, suffix);
 }
 
 static int is_text_file(const char *name)
@@ -227,4 +272,16 @@ static void flags_zero_init(flags *flg)
 
     flg->is_bin_type    = 0;
     flg->is_recursion   = 0;
+}
+
+static int valid_flag_list(const char *str)
+{
+    return str[1] == '=' && str[2] != '\0' && str[2] != ',';
+}
+
+static int key_is_list(const char *key)
+{
+    return *key == 'd' || *key == 'D' ||
+           *key == 'f' || *key == 'F' ||
+           *key == 's' || *key == 'S';
 }

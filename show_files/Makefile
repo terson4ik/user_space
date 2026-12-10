@@ -11,11 +11,15 @@ vector.o: ../own_lib/vector.c ../own_lib/vector.h
 show_engine.o: show_engine.c show_engine.h
 	$(CC) $(CFLAGS) $< -c -o $@
 
-main.o: main.c
+main.o: main.c show_engine.h
 	$(CC) $(CFLAGS) $< -c -o $@
 
 run: $(EXE)
 	./$(EXE)
+
+install: $(EXE)
+	mkdir -p ~/.local/bin
+	mv $(EXE) ~/.local/bin
 
 clean_garb:
 	rm -f *.o
