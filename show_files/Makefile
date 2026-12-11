@@ -19,7 +19,7 @@ run: $(EXE)
 
 install: $(EXE)
 	mkdir -p ~/.local/bin
-	mv $(EXE) ~/.local/bin
+	cp $(EXE) ~/.local/bin
 
 clean_garb:
 	rm -f *.o

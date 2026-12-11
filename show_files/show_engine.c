@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <dirent.h>
 #include <string.h>
 #include "show_engine.h"
@@ -12,8 +13,15 @@
 #define FIRST_CHAPT_FILE 1024
 #define MAX_PATH 255 /* vector will extended */
 
-const char help_msg[] = "unknown option(s):\n"
-    "`show_ex` provide next options(keys):\n"
+#ifdef NEW_FEATURE
+static const char not_implement_msg[] = "not implemented yet...\nexiting...\n";
+#  define PRINT_NOT_IMPLEMENTED() write(STDERR_FILENO, not_implement_msg, sizeof(not_implement_msg)-1);
+#endif
+
+#define FATAL_ERR 111
+
+const char help_msg[] = "Usage: show <init_path> -<flags>\n"
+    "`show` provide next options(keys):\n"
     "\t-a -- process all the files (with binaries)\n"
     "\t-t -- process only text files (use by default)\n" 
     "\t-r -- recursive walk\n\n"
@@ -26,7 +34,7 @@ const char help_msg[] = "unknown option(s):\n"
 "\n";
 /* GET_HELP() in the header file with extern help_msg */
 
-/* by default I choose 80 chars of '~' */
+/* +-80 chars */
 static const char border[] = "\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n";
 
 #define PRINT_BORDER(fd) write(fd, border, sizeof(border)-1)
@@ -38,15 +46,15 @@ static int check_word_by_filter(const char *filter_str, const char *word);
 static int check_suffix_by_filter(const char *filter_str, const char *word);
 static int valid_flag_list(const char *str);
 static int key_is_list(const char *str);
+static int is_file(const char *path);
+static int flg_filtr_file(const flags *flg, const vector *full_path,
+                          const char *path);
+static int flg_filtr_directory(const flags *flg, const char *path);
+static void proccess_dir_entry(const struct dirent *dent,const flags *flg,
+                               vector *full_path, size_t len_of_path);
 
 static int print_file(const char *name);
 static int fd_copy(int dest, int src);
-
-/* pasts here `ifNdef` if need */
-#ifdef NEW_FEATURE
-static const char not_implement_msg[] = "not implemented yet...\nexiting...\n";
-#  define PRINT_NOT_IMPLEMENTED() write(STDERR_FILENO, not_implement_msg, sizeof(not_implement_msg)-1);
-#endif
 
 int parse_flg(char **args, flags *flg)
 {
@@ -55,8 +63,12 @@ int parse_flg(char **args, flags *flg)
     /* skip './prog' */
     while (*(++args)) {
         char *key = *args; /* of course, it not changes */
-        if (*key != '-' || !*(++key))
+        if (*key != '-') {
+            flg->init_path = key;
+            continue;
+        } else if (!*(++key)) {
             return 0;
+        }
 
         for(; *key; key++) {
             char is_list_option = 0;
@@ -74,7 +86,7 @@ int parse_flg(char **args, flags *flg)
                 case 'R': flg->is_recursion = 1; break;
 
         /* key[0]='a', key[1]='=', key[2]=start */
-                case 'd': flg->targ_dirs     = key+2; is_list_option = 1; break;
+                case 'd': flg->targ_dirs     = key+2; flg->is_recursion = 1; is_list_option = 1; break;
                 case 'f': flg->targ_files    = key+2; is_list_option = 1; break;
                 case 's': flg->targ_suffix   = key+2; is_list_option = 1; break;
 
@@ -96,62 +108,45 @@ int parse_flg(char **args, flags *flg)
     return 1;
 }
 
-#define BUILD_FULL_PATH(vec, pt, dnt) do { \
-        vector_add_str(vec, pt); \
-        vector_add_str(vec, dnt->d_name); \
-} while(0)
 int parse_dir(const char *path, const flags *flg)
 {
     struct dirent *dent;
+    size_t len_of_path;
+    vector *full_path;
     DIR *dir;
+    char stats;
 
-    vector *full_path = vector_new(MAX_PATH);
-    if (!full_path) {
-        perror("malloc");
+    if (!path)
         return 0;
+
+    stats = is_file(path);
+    if (stats) {
+        if (stats == FATAL_ERR)
+            return 0;
+        print_file(path);
+        return 1;
     }
 
     dir = opendir(path);
     if (!dir) {
         perror(path);
-        vector_dispose(full_path);
         return 0;
     }
 
-    while ((dent = readdir(dir))) {
-        if (strcmp(dent->d_name, ".") == 0 || strcmp(dent->d_name, "..") == 0)
-            continue;
-
-        vector_reset(full_path);
-        BUILD_FULL_PATH(full_path, path, dent);
-
-        if (dent->d_type == DT_DIR) {
-            if (flg->is_recursion) {
-                if (flg->ignore_dirs && check_word_by_filter(flg->ignore_dirs, dent->d_name))
-                    continue;
-                if (flg->targ_dirs && !check_word_by_filter(flg->targ_dirs, dent->d_name))
-                    continue;
-                vector_add_c(full_path, '/');
-                parse_dir(vector_see_arr(full_path), flg);
-            }
-            continue;
-        }
-
-        if (!flg->is_bin_type)
-            if (!is_text_file(vector_see_arr(full_path)))
-                continue;
-
-        if (flg->ignore_files && check_word_by_filter(flg->ignore_files, dent->d_name))
-            continue;
-        if (flg->ignore_suffix && check_suffix_by_filter(flg->ignore_suffix, dent->d_name))
-            continue;
-        if (flg->targ_files && !check_word_by_filter(flg->targ_files, dent->d_name))
-            continue;
-        if (flg->targ_suffix && !check_suffix_by_filter(flg->targ_suffix, dent->d_name))
-            continue;
-
-        print_file(vector_see_arr(full_path));
+    full_path = vector_new(MAX_PATH);
+    if (!full_path) {
+        perror("malloc");
+        closedir(dir);
+        return 0;
     }
+
+    vector_add_str(full_path, path);
+    if (vector_see_last_chr(full_path) != '/')
+        vector_add_c(full_path, '/');
+
+    len_of_path = vector_get_arr_size(full_path);
+    while ((dent = readdir(dir)))
+        proccess_dir_entry(dent, flg, full_path, len_of_path);
 
     closedir(dir);
     vector_dispose(full_path);
@@ -184,8 +179,17 @@ static int fd_copy(int dest, int src)
     char buf[BUF_SIZE];
     int count; /* never more then 4096 in x64 */
 
-    while ((count = read(src, buf, BUF_SIZE)) > 0)
-        write(dest, buf, count);
+    while ((count = read(src, buf, BUF_SIZE)) > 0) {
+        int writed = 0, status;
+        while (writed < count) {
+            status = write(dest, buf+writed, count-writed);
+            if (status == -1) {
+                perror("write");
+                return 0;
+            }
+            writed += status;
+        }
+    }
 
     if (count < 0) {
         perror("read");
@@ -262,6 +266,7 @@ static int is_text_file(const char *name)
 
 static void flags_zero_init(flags *flg)
 {
+    flg->init_path      = "./";
     flg->targ_dirs      = NULL;
     flg->targ_files     = NULL;
     flg->targ_suffix    = NULL;
@@ -284,4 +289,70 @@ static int key_is_list(const char *key)
     return *key == 'd' || *key == 'D' ||
            *key == 'f' || *key == 'F' ||
            *key == 's' || *key == 'S';
+}
+
+static int is_file(const char *path)
+{
+    struct stat sb;
+    if (stat(path, &sb) == -1) {
+        perror(path);   
+        return FATAL_ERR;
+    }
+
+    return S_ISREG(sb.st_mode);
+}
+
+
+static int flg_filtr_file(const flags *flg, const vector *full_path, const char *path)
+{
+    if (flg->ignore_files && check_word_by_filter(flg->ignore_files, path))
+        return 0;
+    if (flg->ignore_suffix && check_suffix_by_filter(flg->ignore_suffix, path))
+        return 0;
+    if (flg->targ_files && !check_word_by_filter(flg->targ_files, path))
+        return 0;
+    if (flg->targ_suffix && !check_suffix_by_filter(flg->targ_suffix, path))
+        return 0;
+    if (!flg->is_bin_type)
+        if (!is_text_file(vector_see_arr(full_path)))
+            return 0;
+
+    return 1;
+}
+
+static int flg_filtr_directory(const flags *flg, const char *path)
+{
+    if (flg->ignore_dirs && check_word_by_filter(flg->ignore_dirs, path))
+        return 0;
+    if (flg->targ_dirs && !check_word_by_filter(flg->targ_dirs, path))
+        return 0;
+    return 1;
+}
+
+static void proccess_dir_entry(const struct dirent *dent,const flags *flg,
+                               vector *full_path, size_t len_of_path)
+{
+    if (strcmp(dent->d_name, ".") == 0 || strcmp(dent->d_name, "..") == 0)
+        return;
+
+    vector_reset_i_pos(full_path, len_of_path);
+    vector_add_str(full_path, dent->d_name);
+
+    if (dent->d_type == DT_DIR) {
+        if (flg->is_recursion) {
+            if (flg_filtr_directory(flg, dent->d_name)) {
+                vector_add_c(full_path, '/');
+                parse_dir(vector_see_arr(full_path), flg);
+            }
+        }
+        return;
+    }
+
+    if (flg_filtr_file(flg, full_path, dent->d_name))
+        print_file(vector_see_arr(full_path));
+}
+
+void get_show_files_help(void)
+{
+    write(STDERR_FILENO, help_msg, sizeof(help_msg)-1);
 }
